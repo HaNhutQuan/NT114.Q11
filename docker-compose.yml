@@ -1,0 +1,53 @@
+version: "3.8"
+
+services:
+    webapp:
+        build: ./webapp
+        container_name: dvwa_waf
+        ports:
+            - "8080:80"
+        networks:
+            - waf_network
+
+    modsec:
+        build: ./modsec
+        container_name: modsec_waf
+        user: root
+        ports:
+            - "80:80"
+        volumes:
+            - nginx_logs:/var/log/nginx
+        depends_on:
+            - webapp
+        networks:
+            - waf_network
+
+    rl_controller:
+        build: ./rl_controller
+        container_name: rl_controller
+        volumes:
+            - ./experiments:/app/experiments
+            - ./data:/app/data
+            - nginx_logs:/var/log/nginx:ro
+            - /var/run/docker.sock:/var/run/docker.sock
+        depends_on:
+            - modsec
+        networks:
+            - waf_network
+        environment:
+            - PYTHONPATH=/app
+        command: >
+            sh -c "
+            echo 'Waiting for ModSecurity...' &&
+            sleep 30 &&
+            cd /app &&
+            echo 'Starting RL training...' &&
+            python trainer.py
+            "
+
+volumes:
+    nginx_logs:
+
+networks:
+    waf_network:
+        driver: bridge
